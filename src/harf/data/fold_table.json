@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "single_character_rules": [
     {
       "source": "\u064a",
@@ -30,6 +30,11 @@
       "source": "\u06c0",
       "target": "\u06c2",
       "reason": "Persian heh with yeh above (U+06C0) -> Urdu heh goal with hamza above (U+06C2) (D-29)"
+    },
+    {
+      "source": "\u0674",
+      "target": "\u0654",
+      "reason": "Arabic letter high hamza (U+0674) -> combining hamza above (U+0654); enables composition of waw/heh/yeh + hamza (D-35)"
     },
     {
       "source": "\u0660",
