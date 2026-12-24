@@ -1,4 +1,4 @@
-"""Canonical Urdu Unicode text normalisation pipeline.
+"""Canonical Urdu Unicode text normalisation pipeline and label audit helpers.
 
 Concept: urdu-text-normalisation. Requirements: FR-01. Tests: TC-01, TC-02.
 Decisions: D-28 to D-33.
@@ -6,6 +6,7 @@ Decisions: D-28 to D-33.
 
 import json
 import unicodedata
+from collections import Counter
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -52,6 +53,16 @@ DIACRITIC_RANGES = (
     (0x06D6, 0x06ED),
 )
 
+# Baseline expected characters after Urdu normalisation, used by the live audit
+# to highlight any remaining unusual code points that may need a new fold rule.
+EXPECTED_URDU_CORE_CHARACTERS = frozenset(
+    " "
+    "آأؤإئابتٹثجچحخدڈذرڑزژسشصضطظعغفقکگلمنںوہۂۃھءیےۓ"
+    "۰۱۲۳۴۵۶۷۸۹"
+    "0123456789"
+    "۔،؛؟!.,;:'\"()-/"
+)
+
 
 @dataclass(frozen=True)
 class FoldTable:
@@ -59,14 +70,40 @@ class FoldTable:
 
     Attributes:
         version: Positive integer version recorded in dataset manifests.
+        single_character_rules: Ordered ``(source, target)`` single-char rules.
         single_character_map: Mapping from source code point ordinal to target string
             for ``str.translate``.
         sequence_rules: Ordered ``(source, target)`` pairs applied after NFC.
     """
 
     version: int
+    single_character_rules: tuple[tuple[str, str], ...]
     single_character_map: dict[int, str]
     sequence_rules: tuple[tuple[str, str], ...]
+
+
+@dataclass(frozen=True)
+class NormalisationAuditReport:
+    """Summary of what the normalisation pipeline changed across a set of labels.
+
+    Attributes:
+        total_labels: Number of labels inspected.
+        labels_changed: Number of labels whose normalised text differs from raw.
+        step_label_counts: Count of labels changed by each pipeline step.
+        single_rule_label_counts: Count of labels containing each single-char source
+            at step 3, keyed as ``"U+XXXX->U+YYYY"``.
+        sequence_rule_label_counts: Count of labels matching each sequence rule at
+            step 5, keyed as ``"<source>-><target>"``.
+        unexpected_character_counts: Counts of normalised characters outside
+            ``EXPECTED_URDU_CORE_CHARACTERS``, keyed as ``"U+XXXX (<char>)"``.
+    """
+
+    total_labels: int
+    labels_changed: int
+    step_label_counts: dict[str, int]
+    single_rule_label_counts: dict[str, int]
+    sequence_rule_label_counts: dict[str, int]
+    unexpected_character_counts: dict[str, int]
 
 
 @lru_cache(maxsize=4)
@@ -90,14 +127,15 @@ def load_fold_table(fold_table_path: Path = FOLD_TABLE_PATH) -> FoldTable:
     if not isinstance(version, int) or isinstance(version, bool) or version < 1:
         raise ValueError(f"Fold table version must be a positive integer, got {version!r}")
 
-    single_rules = raw_table.get("single_character_rules", [])
+    single_entries = raw_table.get("single_character_rules", [])
     sequence_entries = raw_table.get("sequence_rules", [])
 
     single_sources: set[str] = set()
     single_targets: set[str] = set()
+    single_rules: list[tuple[str, str]] = []
     translation_pairs: dict[str, str] = {}
 
-    for rule_entry in single_rules:
+    for rule_entry in single_entries:
         source_char = rule_entry["source"]
         target_char = rule_entry["target"]
         if len(source_char) != 1 or len(target_char) != 1:
@@ -108,6 +146,7 @@ def load_fold_table(fold_table_path: Path = FOLD_TABLE_PATH) -> FoldTable:
             raise ValueError(f"Duplicate single-character source: {source_char!r}")
         single_sources.add(source_char)
         single_targets.add(target_char)
+        single_rules.append((source_char, target_char))
         translation_pairs[source_char] = target_char
 
     # Idempotence requires that no single-character fold output can trigger another fold.
@@ -135,6 +174,7 @@ def load_fold_table(fold_table_path: Path = FOLD_TABLE_PATH) -> FoldTable:
 
     return FoldTable(
         version=version,
+        single_character_rules=tuple(single_rules),
         single_character_map=str.maketrans(translation_pairs),
         sequence_rules=tuple(sequence_rules),
     )
@@ -154,6 +194,14 @@ def _normalise_letter_presentation_forms(text: str) -> str:
         else:
             output_characters.append(character)
     return "".join(output_characters)
+
+
+def _apply_sequence_rules(text: str, sequence_rules: tuple[tuple[str, str], ...]) -> str:
+    """Replace multi-character sequences that Unicode NFC cannot compose (D-29)."""
+    updated_text = text
+    for source_sequence, target_sequence in sequence_rules:
+        updated_text = updated_text.replace(source_sequence, target_sequence)
+    return updated_text
 
 
 def _strip_urdu_diacritics(text: str) -> str:
@@ -221,8 +269,7 @@ def normalise_urdu_text(text: str, strip_diacritics: bool = False) -> str:
     normalised_text = unicodedata.normalize("NFC", normalised_text)
 
     # Step 5: apply sequence folds that Unicode NFC cannot compose (Urdu yeh + hamza).
-    for source_sequence, target_sequence in fold_table.sequence_rules:
-        normalised_text = normalised_text.replace(source_sequence, target_sequence)
+    normalised_text = _apply_sequence_rules(normalised_text, fold_table.sequence_rules)
 
     if strip_diacritics:
         normalised_text = _strip_urdu_diacritics(normalised_text)
@@ -232,3 +279,129 @@ def normalise_urdu_text(text: str, strip_diacritics: bool = False) -> str:
 
     # Step 7: collapse any whitespace run (spaces, tabs, newlines, NBSP) and trim ends.
     return " ".join(normalised_text.split())
+
+
+def read_tab_separated_labels(ground_truth_path: Path) -> list[str]:
+    """Read raw label strings from a tab-separated ``gt.txt`` dataset file.
+
+    Args:
+        ground_truth_path: Path to a ``gt.txt`` file formatted as ``path<TAB>label``.
+
+    Returns:
+        List of raw label strings in file order (empty lines skipped).
+
+    Raises:
+        FileNotFoundError: If ``ground_truth_path`` does not exist.
+        ValueError: If any non-empty line lacks a tab separator.
+    """
+    labels: list[str] = []
+    for line_number, raw_line in enumerate(
+        ground_truth_path.read_text(encoding="utf-8").splitlines(),
+        start=1,
+    ):
+        if not raw_line:
+            continue
+        if "\t" not in raw_line:
+            raise ValueError(
+                f"Expected tab separator at {ground_truth_path}:{line_number}, got {raw_line!r}"
+            )
+        _, label_text = raw_line.split("\t", maxsplit=1)
+        labels.append(label_text)
+    return labels
+
+
+def _format_code_point_pair(source_char: str, target_char: str) -> str:
+    """Format a single-character rule key with explicit Unicode code points."""
+    return f"U+{ord(source_char):04X}->U+{ord(target_char):04X}"
+
+
+def audit_normalisation_on_labels(labels: list[str]) -> NormalisationAuditReport:
+    """Measure how many labels each normalisation step and rule changes.
+
+    Intended for the Concept 1 live check on real datasets (such as UPTI and
+    UTRSet-Real) to log rule hit counts and spot uncovered characters.
+
+    Args:
+        labels: Sequence of raw Unicode label strings.
+
+    Returns:
+        ``NormalisationAuditReport`` with per-step, per-rule, and uncovered
+        character counts.
+    """
+    fold_table = load_fold_table()
+    step_counts: Counter[str] = Counter(
+        {
+            "presentation_forms": 0,
+            "nfc_before_fold": 0,
+            "single_character_fold": 0,
+            "nfc_after_fold": 0,
+            "sequence_fold": 0,
+            "invisible_marks": 0,
+            "whitespace": 0,
+        }
+    )
+    single_rule_counts: Counter[str] = Counter(
+        {
+            _format_code_point_pair(source_char, target_char): 0
+            for source_char, target_char in fold_table.single_character_rules
+        }
+    )
+    sequence_rule_counts: Counter[str] = Counter(
+        {
+            f"{source_sequence}->{target_sequence}": 0
+            for source_sequence, target_sequence in fold_table.sequence_rules
+        }
+    )
+    unexpected_characters: Counter[str] = Counter()
+    labels_changed = 0
+
+    for raw_label in labels:
+        step_1 = _normalise_letter_presentation_forms(raw_label)
+        if step_1 != raw_label:
+            step_counts["presentation_forms"] += 1
+
+        step_2 = unicodedata.normalize("NFC", step_1)
+        if step_2 != step_1:
+            step_counts["nfc_before_fold"] += 1
+
+        for source_char, target_char in fold_table.single_character_rules:
+            if source_char in step_2:
+                single_rule_counts[_format_code_point_pair(source_char, target_char)] += 1
+        step_3 = step_2.translate(fold_table.single_character_map)
+        if step_3 != step_2:
+            step_counts["single_character_fold"] += 1
+
+        step_4 = unicodedata.normalize("NFC", step_3)
+        if step_4 != step_3:
+            step_counts["nfc_after_fold"] += 1
+
+        for source_sequence, target_sequence in fold_table.sequence_rules:
+            if source_sequence in step_4:
+                sequence_rule_counts[f"{source_sequence}->{target_sequence}"] += 1
+        step_5 = _apply_sequence_rules(step_4, fold_table.sequence_rules)
+        if step_5 != step_4:
+            step_counts["sequence_fold"] += 1
+
+        step_6 = _remove_invisible_marks(step_5)
+        if step_6 != step_5:
+            step_counts["invisible_marks"] += 1
+
+        step_7 = " ".join(step_6.split())
+        if step_7 != step_6:
+            step_counts["whitespace"] += 1
+
+        if step_7 != raw_label:
+            labels_changed += 1
+
+        for character in step_7:
+            if character not in EXPECTED_URDU_CORE_CHARACTERS:
+                unexpected_characters[f"U+{ord(character):04X} ({character})"] += 1
+
+    return NormalisationAuditReport(
+        total_labels=len(labels),
+        labels_changed=labels_changed,
+        step_label_counts=dict(step_counts),
+        single_rule_label_counts=dict(single_rule_counts),
+        sequence_rule_label_counts=dict(sequence_rule_counts),
+        unexpected_character_counts=dict(unexpected_characters.most_common()),
+    )
