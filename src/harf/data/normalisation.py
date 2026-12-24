@@ -55,13 +55,17 @@ DIACRITIC_RANGES = (
 
 # Baseline expected characters after Urdu normalisation, used by the live audit
 # to highlight any remaining unusual code points that may need a new fold rule.
+# Diacritics kept per D-32 and Urdu takhallus (U+0614) are included as expected.
 EXPECTED_URDU_CORE_CHARACTERS = frozenset(
     " "
-    "آأؤإئابتٹثجچحخدڈذرڑزژسشصضطظعغفقکگلمنںوہۂۃھءیےۓ"
+    "آأؤإئابپتٹثجچحخدڈذرڑزژسشصضطظعغفقکگلمنںوہۂۃھءیےۓ"
     "۰۱۲۳۴۵۶۷۸۹"
     "0123456789"
-    "۔،؛؟!.,;:'\"()-/"
+    "۔،؛؟!.,;:'\"()-/\u2018\u2019\u201c\u201d"
+    "\u0614\u064b\u064c\u064d\u064e\u064f\u0650\u0651\u0652\u0657\u0670"
 )
+
+IMAGE_FILE_EXTENSIONS = frozenset({".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp"})
 
 
 @dataclass(frozen=True)
@@ -282,30 +286,43 @@ def normalise_urdu_text(text: str, strip_diacritics: bool = False) -> str:
 
 
 def read_tab_separated_labels(ground_truth_path: Path) -> list[str]:
-    """Read raw label strings from a tab-separated ``gt.txt`` dataset file.
+    """Read raw label strings from a ``gt.txt`` dataset file.
+
+    Lines normally use ``path<TAB>label``. A small number of rows in real datasets
+    (such as UTRSet-Real) separate the image path and label with spaces instead,
+    so whitespace splitting is accepted when the first token is an image filename.
 
     Args:
-        ground_truth_path: Path to a ``gt.txt`` file formatted as ``path<TAB>label``.
+        ground_truth_path: Path to a ``gt.txt`` file.
 
     Returns:
         List of raw label strings in file order (empty lines skipped).
 
     Raises:
         FileNotFoundError: If ``ground_truth_path`` does not exist.
-        ValueError: If any non-empty line lacks a tab separator.
+        ValueError: If a non-empty line has neither a tab separator nor a leading
+            image path followed by whitespace and label text.
     """
     labels: list[str] = []
     for line_number, raw_line in enumerate(
         ground_truth_path.read_text(encoding="utf-8").splitlines(),
         start=1,
     ):
-        if not raw_line:
+        if not raw_line.strip():
             continue
-        if "\t" not in raw_line:
-            raise ValueError(
-                f"Expected tab separator at {ground_truth_path}:{line_number}, got {raw_line!r}"
-            )
-        _, label_text = raw_line.split("\t", maxsplit=1)
+        if "\t" in raw_line:
+            _, label_text = raw_line.split("\t", maxsplit=1)
+        else:
+            whitespace_parts = raw_line.split(maxsplit=1)
+            if (
+                len(whitespace_parts) != 2
+                or Path(whitespace_parts[0]).suffix.lower() not in IMAGE_FILE_EXTENSIONS
+            ):
+                raise ValueError(
+                    f"Expected tab separator at {ground_truth_path}:{line_number}, "
+                    f"got {raw_line!r}"
+                )
+            _, label_text = whitespace_parts
         labels.append(label_text)
     return labels
 
