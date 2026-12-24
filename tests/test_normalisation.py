@@ -8,7 +8,13 @@ from pathlib import Path
 
 import pytest
 
-from harf.data.normalisation import FOLD_TABLE_PATH, load_fold_table, normalise_urdu_text
+from harf.data.normalisation import (
+    FOLD_TABLE_PATH,
+    audit_normalisation_on_labels,
+    load_fold_table,
+    normalise_urdu_text,
+    read_tab_separated_labels,
+)
 
 
 def test_fold_table_loads_with_version_and_disjoint_targets():
@@ -141,3 +147,48 @@ def test_whitespace_runs_collapse_and_ends_trim():
 def test_non_string_input_raises_type_error():
     with pytest.raises(TypeError, match="must be a str"):
         normalise_urdu_text(123)  # type: ignore[arg-type]
+
+
+def test_read_tab_separated_labels_parses_gt_file(tmp_path: Path):
+    gt_file_path = tmp_path / "gt.txt"
+    gt_file_path.write_text(
+        "test/0.png\t\u06a9\u062a\u0627\u0628\n\ntest/1.png\t\u06c1\u06d2 \n",
+        encoding="utf-8",
+    )
+
+    assert read_tab_separated_labels(gt_file_path) == [
+        "\u06a9\u062a\u0627\u0628",
+        "\u06c1\u06d2 ",
+    ]
+
+
+def test_read_tab_separated_labels_rejects_missing_tab(tmp_path: Path):
+    bad_gt_path = tmp_path / "bad_gt.txt"
+    bad_gt_path.write_text("test/0.png no_tab_here\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="Expected tab separator"):
+        read_tab_separated_labels(bad_gt_path)
+
+
+def test_audit_normalisation_on_labels_counts_steps_rules_and_unexpected():
+    sample_labels = [
+        "\u06a9\u062a\u0627\u0628",  # already canonical
+        "\u0643\u062a\u0627\u0628 \u0640 \u06cc\u0654\u200c \u0664 ",  # fold + seq + inv + ws
+        "\ufef3\u00b2",  # presentation form + unexpected superscript 2
+    ]
+
+    report = audit_normalisation_on_labels(sample_labels)
+
+    assert report.total_labels == 3
+    assert report.labels_changed == 2
+    assert report.step_label_counts["presentation_forms"] == 1
+    # Both label 2 (Arabic kaf/digit) and label 3 (NFKC \ufef3 -> \u064a) trigger step 3.
+    assert report.step_label_counts["single_character_fold"] == 2
+    assert report.step_label_counts["sequence_fold"] == 1
+    assert report.step_label_counts["invisible_marks"] == 1
+    assert report.step_label_counts["whitespace"] == 1
+    assert report.single_rule_label_counts["U+0643->U+06A9"] == 1
+    assert report.single_rule_label_counts["U+064A->U+06CC"] == 1
+    assert report.single_rule_label_counts["U+0664->U+06F4"] == 1
+    assert report.sequence_rule_label_counts["\u06cc\u0654->\u0626"] == 1
+    assert report.unexpected_character_counts == {"U+00B2 (\u00b2)": 1}
