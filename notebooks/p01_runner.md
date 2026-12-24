@@ -10,7 +10,7 @@ Deliver the thinnest end-to-end printed Urdu OCR pipeline (`synthetic line in ->
 
 ## Status
 
-In progress (Setup, Concept 1 `urdu-text-normalisation`, and Concept 2 `character-vocabulary` complete; Concepts 3 to 9 next).
+In progress (Setup and Concepts 1–3 complete; Concepts 4 to 9 next).
 
 ---
 
@@ -78,11 +78,27 @@ Built a test vocabulary from `UPTI (train/data)` + `UTRSet-Real (train)` (`17,11
 
 - On the `17k`-line subset, `U+0652` (jazm) appeared `18` times and fell just under `min_frequency=20`. Will re-check once the official v1 `vocab.json` is built on UrMonoCorp.
 
+### Concept 3: `synthetic-line-rendering` (`FR-03`, `NFR-10`, `NFR-11`, `TC-04` to `TC-06`, `TC-16`, `TC-23`)
+
+- **Files:**
+  - `src/harf/data/corpus.py` (`read_corpus_lines`, `chunk_line_to_spans` 5–120 chars, `compute_text_hash`, `assign_split` 85/5/10 by `SHA-256`, `prepare_corpus_splits`).
+  - `src/harf/data/renderer.py` (`RenderConfig`, `is_raqm_available`, `render_line` deterministic grayscale Pillow + `raqm` with `direction="rtl"`, `language="ur"`).
+  - `src/harf/tools/render_qa_grid.py` (`build_qa_grid`, `save_qa_grid`).
+  - `src/harf/tools/profile_renderer.py` (`profile_renderer`, `format_throughput_profile`).
+  - `tests/fixtures/` (`NotoNastaliqUrdu.ttf` 690,304 bytes SIL OFL 1.1, `NotoNastaliqUrdu-OFL.txt`, `corpus_sample.txt`) and `tests/test_renderer.py`.
+
+#### Colab live check (`raqm: True`, QA grid, and `TC-16` throughput)
+
+- **Tests:** All `8` tests in `tests/test_renderer.py` passed on Colab with `raqm: True` (`TC-04`, `TC-05`, `TC-06`, `TC-23`). On Windows (`Pillow 13.0.0`, `raqm: False`), the 3 `raqm` pixel tests skip cleanly and the 5 corpus/guard tests pass.
+- **Visual QA grid:** Saved `MyDrive/harf/eval/p01_qa_grid_noto_nastaliq.png` and inspected `NotoNastaliqUrdu.ttf` renders below real `UPTI` (`0.png`) and `UTRSet-Real` (`051_016_0.jpg`) lines — clean diagonal Nastaliq ligatures, proper `۴`, unclipped ascenders/descenders, and realistic ink/paper contrast.
+- **Throughput (`TC-16`):** `CPU cores: 2 | NotoNastaliqUrdu.ttf: 200 lines in 28.99s -> 6.9 lines/s (144.95 ms/line)`.
+- **Decision:** Because ~`14 lines/s` across Colab's 2 CPU cores would starve the T4 GPU, training uses pre-rendered synthetic shards on Drive/local cache while `render_line()` remains on-the-fly for tests, QA grids, and small mixed streams.
+
 ---
 
 ## 3. Next in Phase 1
 
-- Concept 3: `synthetic-line-rendering` (`FR-03`, `NFR-10`, `TC-04` to `TC-06`, `TC-16`)
+- Concept 4: `line-image-preprocessing` (`FR-04`, `TC-07`)
 - Concept 4: `line-image-preprocessing` (`FR-04`, `TC-07`)
 - Concept 5: `line-dataset-and-bucketing` (`FR-05`, `FR-06`, `TC-13`, `TC-14`)
 - Concept 6: `error-rate-metrics` (`FR-14`, `TC-08`)
