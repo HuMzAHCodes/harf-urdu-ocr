@@ -1,0 +1,71 @@
+# Phase 1 log — Thinnest end-to-end recogniser
+
+Companion log for `notebooks/p01_runner.ipynb`. Tracks what was built in Phase 1, what ran on Colab, problems hit and fixed, and phase-close metrics.
+
+---
+
+## Goal
+
+Deliver the thinnest end-to-end printed Urdu OCR pipeline (`synthetic line in -> text out`) with a CER number, unit tests, and CI from day one.
+
+## Status
+
+In progress (Setup complete; Concept 1 `urdu-text-normalisation` complete; Concepts 2 to 9 next).
+
+---
+
+## 1. Setup
+
+- **Environment & tooling:** Project pinned to Python `3.13` with `uv` (`pyproject.toml`, `.python-version`, `uv.lock`); `ruff` configured (`E`, `W`, `F`, `I`, `B`, `UP`, `N`, `D` with Google docstrings); `nbstripout` enabled.
+- **Repository guard (`TC-33`, `NFR-08`):** `tests/test_repo_guard.py` (5 tests) blocks tracked secrets, oversized files, forbidden extensions, `.env`, and private docs.
+- **CI (`NFR-07`):** `.github/workflows/ci.yml` runs `ruff check .` and `pytest -m "not live"` on Linux CPU on every push and pull request.
+- **Colab runner skeleton (`notebooks/p01_runner.ipynb`):** First run verified Python `3.13.16`, PyTorch `2.14.1` on a Tesla T4 GPU, package install from GitHub, and creation of the Google Drive folders under `MyDrive/harf/` (`data/raw`, `data/manifests`, `data/shards`, `fonts`, `checkpoints`, `eval`).
+
+---
+
+## 2. Concepts built
+
+### Concept 1: `urdu-text-normalisation` (`FR-01`, `TC-01`, `TC-02`)
+
+- **Files:**
+  - `src/harf/data/fold_table.json` (version `2`: 17 single-character folds including Arabic look-alikes, Arabic-Indic digits, and high hamza `U+0674` -> `U+0654`, plus 1 sequence rule `ی` + hamza -> `ئ`).
+  - `src/harf/data/normalisation.py` (`normalise_urdu_text`, `load_fold_table`, `read_tab_separated_labels`, `audit_normalisation_on_labels`).
+  - `tests/test_normalisation.py` (22 unit tests covering every fold rule, double-NFC ordering, idempotence, NFKC bounds, invisible mark removal, punctuation preservation, digit folding, diacritic stripping preserving hamza/maddah, whitespace collapsing, and `gt.txt` audit helpers).
+- **7-step pipeline order:**
+  1. NFKC on letter presentation forms only (`U+FB50`–`U+FDCF`, `U+FE70`–`U+FEFE`; word ligatures such as `ﷺ` untouched).
+  2. NFC (composes Arabic yeh + hamza before folding).
+  3. Single-character folds from `fold_table.json`.
+  4. NFC again (composes `ه` + hamza after `ه` -> `ہ`, and `و`/`ہ`/`ے` + folded high hamza).
+  5. Sequence folds (`ی` + hamza -> `ئ`), plus optional diacritic stripping (`strip_diacritics=True` for secondary no-aerab CER, keeping hamza and maddah).
+  6. Remove invisible marks, tatweel, ZWNJ, directional marks, BOM, and non-whitespace controls.
+  7. Collapse whitespace runs to single spaces and trim ends.
+
+#### Colab live check (`UPTI` and `UTRSet-Real`, `fold_table.json` v2)
+
+| Dataset split | Total lines | Labels changed | Key steps & rules hit |
+| --- | --- | --- | --- |
+| `UPTI (train/data)` | 8,051 | 8,051 | `whitespace` 8,051; `U+0674->U+0654` 62 (all composed via `nfc_after_fold`); `U+0647->U+06C1` 18; `U+0629->U+06C3` 4 |
+| `UPTI (valid)` | 2,010 | 2,008 | `whitespace` 2,008; `U+0674->U+0654` 20 (all composed via `nfc_after_fold`) |
+| `UTRSet-Real (train)` | 9,065 | 817 | `whitespace` 473; `single_character_fold` 275 (`ه->ہ` 214, `ي->ی` 98, `ك->ک` 78, `ة->ۃ` 64, digits 40); `nfc_before_fold` 82; `یٔ->ئ` 1 |
+| `UTRSet-Real (test)` | 2,096 | 166 | `whitespace` 127; `single_character_fold` 25 (`ه->ہ` 18, `ي->ی` 4, `ك->ک` 1, digits 6); `nfc_before_fold` 20; `nfc_after_fold` 1 |
+
+Zero uncovered Arabic-script code points remained across all `21,222` lines.
+
+#### Problems hit and solved in Concept 1
+
+1. **Extracting 42,000+ loose dataset files onto Google Drive stalled Colab:** Extracting `UPTI.zip` (20,134 entries) and `UTRSet-Real.zip` (22,346 entries) straight onto `/content/drive/` took minutes due to per-file Drive mount syncs. *Lesson:* extract large file trees on Colab local `/content/` when inspecting, and skip `__MACOSX/` metadata entries.
+2. **Space-separated rows in `UTRSet-Real/train/gt.txt`:** `18` of `9,065` lines separated the image filename from the Urdu label with spaces rather than `\t`. Updated `read_tab_separated_labels` to fall back to whitespace splitting when the first token ends with an image extension.
+3. **High hamza (`U+0674`) in `UPTI`:** `82` labels (`83` occurrences: `79` after `و`, `4` after `ہ`) used standalone `U+0674` instead of combining hamza above `U+0654`, leaving `و + ٴ` uncomposed. Added `U+0674` -> `U+0654` in `fold_table.json` v2; all `82` labels composed cleanly in Step 4.
+
+---
+
+## 3. Next in Phase 1
+
+- Concept 2: `character-vocabulary` (`FR-02`, `TC-03`)
+- Concept 3: `synthetic-line-rendering` (`FR-03`, `TC-04` to `TC-06`, `TC-16`)
+- Concept 4: `line-image-preprocessing` (`FR-04`, `TC-07`)
+- Concept 5: `line-dataset-and-bucketing` (`FR-05`, `FR-06`, `TC-13`, `TC-14`)
+- Concept 6: `error-rate-metrics` (`FR-14`, `TC-08`)
+- Concept 7: `cnn-line-encoder` (`FR-08`, `TC-10`)
+- Concept 8: `ctc-loss` (`FR-08`, `TC-09`)
+- Concept 9: `training-loop` (`FR-09`, `TC-11`, `TC-12`, `TC-17`)
