@@ -1,0 +1,92 @@
+{
+  "version": 1,
+  "single_character_rules": [
+    {
+      "source": "\u064a",
+      "target": "\u06cc",
+      "reason": "Arabic yeh (U+064A) -> Urdu/Farsi yeh (U+06CC); visually identical in Nastaliq (D-29)"
+    },
+    {
+      "source": "\u0649",
+      "target": "\u06cc",
+      "reason": "Alef maksura (U+0649) -> Urdu/Farsi yeh (U+06CC); keyboard/converter slip for yeh (D-29)"
+    },
+    {
+      "source": "\u0643",
+      "target": "\u06a9",
+      "reason": "Arabic kaf (U+0643) -> Urdu keheh (U+06A9); visually identical in Urdu (D-29)"
+    },
+    {
+      "source": "\u0647",
+      "target": "\u06c1",
+      "reason": "Arabic heh (U+0647) -> Urdu heh goal (U+06C1); enables heh goal + hamza composition (D-28, D-29)"
+    },
+    {
+      "source": "\u0629",
+      "target": "\u06c3",
+      "reason": "Arabic teh marbuta (U+0629) -> Urdu teh marbuta goal (U+06C3) (D-29)"
+    },
+    {
+      "source": "\u06c0",
+      "target": "\u06c2",
+      "reason": "Persian heh with yeh above (U+06C0) -> Urdu heh goal with hamza above (U+06C2) (D-29)"
+    },
+    {
+      "source": "\u0660",
+      "target": "\u06f0",
+      "reason": "Arabic-Indic digit zero (U+0660) -> Urdu digit zero (U+06F0) (D-33)"
+    },
+    {
+      "source": "\u0661",
+      "target": "\u06f1",
+      "reason": "Arabic-Indic digit one (U+0661) -> Urdu digit one (U+06F1) (D-33)"
+    },
+    {
+      "source": "\u0662",
+      "target": "\u06f2",
+      "reason": "Arabic-Indic digit two (U+0662) -> Urdu digit two (U+06F2) (D-33)"
+    },
+    {
+      "source": "\u0663",
+      "target": "\u06f3",
+      "reason": "Arabic-Indic digit three (U+0663) -> Urdu digit three (U+06F3) (D-33)"
+    },
+    {
+      "source": "\u0664",
+      "target": "\u06f4",
+      "reason": "Arabic-Indic digit four (U+0664) -> Urdu digit four (U+06F4) (D-33)"
+    },
+    {
+      "source": "\u0665",
+      "target": "\u06f5",
+      "reason": "Arabic-Indic digit five (U+0665) -> Urdu digit five (U+06F5) (D-33)"
+    },
+    {
+      "source": "\u0666",
+      "target": "\u06f6",
+      "reason": "Arabic-Indic digit six (U+0666) -> Urdu digit six (U+06F6) (D-33)"
+    },
+    {
+      "source": "\u0667",
+      "target": "\u06f7",
+      "reason": "Arabic-Indic digit seven (U+0667) -> Urdu digit seven (U+06F7) (D-33)"
+    },
+    {
+      "source": "\u0668",
+      "target": "\u06f8",
+      "reason": "Arabic-Indic digit eight (U+0668) -> Urdu digit eight (U+06F8) (D-33)"
+    },
+    {
+      "source": "\u0669",
+      "target": "\u06f9",
+      "reason": "Arabic-Indic digit nine (U+0669) -> Urdu digit nine (U+06F9) (D-33)"
+    }
+  ],
+  "sequence_rules": [
+    {
+      "source": "\u06cc\u0654",
+      "target": "\u0626",
+      "reason": "Urdu yeh + hamza above (U+06CC U+0654) -> yeh with hamza above (U+0626); NFC does not compose this sequence (D-29)"
+    }
+  ]
+}
