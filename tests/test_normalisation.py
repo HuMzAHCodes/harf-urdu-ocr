@@ -78,6 +78,14 @@ def test_nfc_runs_before_and_after_folding():
     assert normalise_urdu_text(arabic_heh_plus_hamza) == "\u06c2"
 
 
+def test_high_hamza_folds_and_composes_with_preceding_letters():
+    """TC-01 (D-35): high hamza (U+0674) folds to U+0654 and composes."""
+    assert normalise_urdu_text("\u0648\u0674") == "\u0624"  # waw -> ؤ
+    assert normalise_urdu_text("\u06c1\u0674") == "\u06c2"  # heh goal -> ۂ
+    assert normalise_urdu_text("\u06cc\u0674") == "\u0626"  # Urdu yeh -> ئ
+    assert normalise_urdu_text("\u06d2\u0674") == "\u06d3"  # yeh barree -> ۓ
+
+
 @pytest.mark.parametrize(
     "sample_text",
     [
@@ -152,7 +160,7 @@ def test_non_string_input_raises_type_error():
 def test_read_tab_separated_labels_parses_gt_file(tmp_path: Path):
     gt_file_path = tmp_path / "gt.txt"
     gt_file_path.write_text(
-        "test/0.png\t\u06a9\u062a\u0627\u0628\n\ntest/1.png\t\u06c1\u06d2 \n",
+        "test/0.png\t\u06a9\u062a\u0627\u0628\n\ntest/1.jpg  \u06c1\u06d2 \n",
         encoding="utf-8",
     )
 
@@ -162,9 +170,9 @@ def test_read_tab_separated_labels_parses_gt_file(tmp_path: Path):
     ]
 
 
-def test_read_tab_separated_labels_rejects_missing_tab(tmp_path: Path):
+def test_read_tab_separated_labels_rejects_malformed_row(tmp_path: Path):
     bad_gt_path = tmp_path / "bad_gt.txt"
-    bad_gt_path.write_text("test/0.png no_tab_here\n", encoding="utf-8")
+    bad_gt_path.write_text("not_an_image_path no_tab_here\n", encoding="utf-8")
 
     with pytest.raises(ValueError, match="Expected tab separator"):
         read_tab_separated_labels(bad_gt_path)
