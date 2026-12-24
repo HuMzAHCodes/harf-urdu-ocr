@@ -10,7 +10,7 @@ Deliver the thinnest end-to-end printed Urdu OCR pipeline (`synthetic line in ->
 
 ## Status
 
-In progress (Setup complete; Concept 1 `urdu-text-normalisation` complete; Concepts 2 to 9 next).
+In progress (Setup, Concept 1 `urdu-text-normalisation`, and Concept 2 `character-vocabulary` complete; Concepts 3 to 9 next).
 
 ---
 
@@ -57,12 +57,32 @@ Zero uncovered Arabic-script code points remained across all `21,222` lines.
 2. **Space-separated rows in `UTRSet-Real/train/gt.txt`:** `18` of `9,065` lines separated the image filename from the Urdu label with spaces rather than `\t`. Updated `read_tab_separated_labels` to fall back to whitespace splitting when the first token ends with an image extension.
 3. **High hamza (`U+0674`) in `UPTI`:** `82` labels (`83` occurrences: `79` after `و`, `4` after `ہ`) used standalone `U+0674` instead of combining hamza above `U+0654`, leaving `و + ٴ` uncomposed. Added `U+0674` -> `U+0654` in `fold_table.json` v2; all `82` labels composed cleanly in Step 4.
 
+### Concept 2: `character-vocabulary` (`FR-02`, `TC-03`)
+
+- **Files:**
+  - `src/harf/data/vocabulary.py` (`CharacterVocabulary`, `build_vocabulary`, `audit_vocabulary_coverage`, JSON `save`/`load`, `extend`).
+  - `tests/test_vocabulary.py` (10 unit tests covering fixed special IDs `0..4`, code-point sorting, `TC-03` round trip, `encode` normalisation, `<eos>` stopping, `min_frequency` pruning with protected core Urdu letters, `\ufffd` for `<unk>`, JSON provenance persistence, and v2 append stability).
+
+#### Colab live check (`UPTI` and `UTRSet-Real`, commit `0206300`)
+
+Built a test vocabulary from `UPTI (train/data)` + `UTRSet-Real (train)` (`17,116` lines, `min_frequency=20`):
+
+| Metric | Result |
+| --- | --- |
+| Vocabulary total size | `105` (`100` character tokens + `5` specials) |
+| Training lines with pruned rare chars | `108 / 17,116` (`0.63%`; mostly ASCII Latin letters + `U+0652` jazm at `18`) |
+| `UPTI (valid)` clean round-trip | `1,992 / 2,010` (`99.1%`; `18` lines with `<unk>`) |
+| `UTRSet-Real (test)` clean round-trip | `2,093 / 2,096` (`99.86%`; `3` lines with `<unk>`: `2` `U+0652`, `1` `U+0657`) |
+
+#### Notes from Concept 2
+
+- On the `17k`-line subset, `U+0652` (jazm) appeared `18` times and fell just under `min_frequency=20`. Will re-check once the official v1 `vocab.json` is built on UrMonoCorp.
+
 ---
 
 ## 3. Next in Phase 1
 
-- Concept 2: `character-vocabulary` (`FR-02`, `TC-03`)
-- Concept 3: `synthetic-line-rendering` (`FR-03`, `TC-04` to `TC-06`, `TC-16`)
+- Concept 3: `synthetic-line-rendering` (`FR-03`, `NFR-10`, `TC-04` to `TC-06`, `TC-16`)
 - Concept 4: `line-image-preprocessing` (`FR-04`, `TC-07`)
 - Concept 5: `line-dataset-and-bucketing` (`FR-05`, `FR-06`, `TC-13`, `TC-14`)
 - Concept 6: `error-rate-metrics` (`FR-14`, `TC-08`)
