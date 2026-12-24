@@ -57,6 +57,15 @@ Zero uncovered Arabic-script code points remained across all `21,222` lines.
 2. **Space-separated rows in `UTRSet-Real/train/gt.txt`:** `18` of `9,065` lines separated the image filename from the Urdu label with spaces rather than `\t`. Updated `read_tab_separated_labels` to fall back to whitespace splitting when the first token ends with an image extension.
 3. **High hamza (`U+0674`) in `UPTI`:** `82` labels (`83` occurrences: `79` after `و`, `4` after `ہ`) used standalone `U+0674` instead of combining hamza above `U+0654`, leaving `و + ٴ` uncomposed. Added `U+0674` -> `U+0654` in `fold_table.json` v2; all `82` labels composed cleanly in Step 4.
 
+```python
+# How to reproduce Concept 1 check (after Section 2 & 3 of p01_runner.ipynb):
+from pathlib import Path
+from harf.data.normalisation import audit_normalisation_on_labels, read_tab_separated_labels
+
+labels = read_tab_separated_labels(Path("/content/drive/MyDrive/harf/data/raw/upti/UPTI/data/gt.txt"))
+report = audit_normalisation_on_labels(labels)
+```
+
 ### Concept 2: `character-vocabulary` (`FR-02`, `TC-03`)
 
 - **Files:**
@@ -78,6 +87,14 @@ Built a test vocabulary from `UPTI (train/data)` + `UTRSet-Real (train)` (`17,11
 
 - On the `17k`-line subset, `U+0652` (jazm) appeared `18` times and fell just under `min_frequency=20`. Will re-check once the official v1 `vocab.json` is built on UrMonoCorp.
 
+```python
+# How to reproduce Concept 2 coverage check:
+from harf.data.vocabulary import audit_vocabulary_coverage, build_vocabulary
+
+vocab = build_vocabulary(train_labels, min_frequency=20)
+total, with_unk, unseen = audit_vocabulary_coverage(vocab, valid_labels)
+```
+
 ### Concept 3: `synthetic-line-rendering` (`FR-03`, `NFR-10`, `NFR-11`, `TC-04` to `TC-06`, `TC-16`, `TC-23`)
 
 - **Files:**
@@ -94,11 +111,24 @@ Built a test vocabulary from `UPTI (train/data)` + `UTRSet-Real (train)` (`17,11
 - **Throughput (`TC-16`):** `CPU cores: 2 | NotoNastaliqUrdu.ttf: 200 lines in 28.99s -> 6.9 lines/s (144.95 ms/line)`.
 - **Decision:** Because ~`14 lines/s` across Colab's 2 CPU cores would starve the T4 GPU, training uses pre-rendered synthetic shards on Drive/local cache while `render_line()` remains on-the-fly for tests, QA grids, and small mixed streams.
 
+```python
+# How to reproduce Concept 3 checks on Colab (raqm: True):
+# !pytest /content/harf-urdu-ocr/tests/test_renderer.py -v
+from pathlib import Path
+from harf.data.corpus import read_corpus_lines
+from harf.tools.profile_renderer import profile_renderer
+from harf.tools.render_qa_grid import save_qa_grid
+
+font_path = Path("/content/harf-urdu-ocr/tests/fixtures/NotoNastaliqUrdu.ttf")
+sample_lines = list(read_corpus_lines(Path("/content/harf-urdu-ocr/tests/fixtures/corpus_sample.txt")))
+profile = profile_renderer(sample_lines, font_path, num_lines=200)
+save_qa_grid(Path("/content/drive/MyDrive/harf/eval/p01_qa_grid_noto_nastaliq.png"), sample_lines[:4], [font_path])
+```
+
 ---
 
 ## 3. Next in Phase 1
 
-- Concept 4: `line-image-preprocessing` (`FR-04`, `TC-07`)
 - Concept 4: `line-image-preprocessing` (`FR-04`, `TC-07`)
 - Concept 5: `line-dataset-and-bucketing` (`FR-05`, `FR-06`, `TC-13`, `TC-14`)
 - Concept 6: `error-rate-metrics` (`FR-14`, `TC-08`)
