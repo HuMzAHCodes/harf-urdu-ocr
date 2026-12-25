@@ -10,7 +10,7 @@ Deliver the thinnest end-to-end printed Urdu OCR pipeline (`synthetic line in ->
 
 ## Status
 
-In progress (Setup and Concepts 1–3 complete; Concepts 4 to 9 next).
+In progress (Setup and Concepts 1–4 complete; Concepts 5 to 9 next).
 
 ---
 
@@ -125,11 +125,34 @@ profile = profile_renderer(sample_lines, font_path, num_lines=200)
 save_qa_grid(Path("/content/drive/MyDrive/harf/eval/p01_qa_grid_noto_nastaliq.png"), sample_lines[:4], [font_path])
 ```
 
+### Concept 4: `line-image-preprocessing` (`FR-04`, `TC-07`)
+
+- **Files:**
+  - `src/harf/data/preprocessing.py` (`PreprocessConfig`, `compute_scaled_width`, `align_width`, `preprocess_line_image`, `count_ctc_required_steps`, `is_ctc_feasible`).
+  - `tests/test_preprocessing.py` (6 unit tests covering `(1, 64, W_pad)` output from RGB/RGBA, horizontal mirroring before white right-padding, `[-1.0, 1.0]` scaling, multiple-of-`4` alignment, `1600 px` cap, and repeat-aware CTC feasibility).
+
+#### Colab live check (`UPTI` and `UTRSet-Real` samples)
+
+| Sample (`100` lines each) | Preprocessed widths (`min / median / p95 / max`) | Capped at `1,600` | Pixel range | CTC feasible (`4x`) |
+| --- | --- | --- | --- | --- |
+| `UPTI` (`data`) | `80 / 584 / 724 / 864` | `0 / 100` | `[-1.000, 1.000]` | `100 / 100` |
+| `UTRSet-Real` (`train`) | `160 / 628 / 1040 / 1160` | `0 / 100` | `[-0.906, 1.000]` | `100 / 100` |
+
+```python
+# How to reproduce Concept 4 check on Colab:
+# !pytest /content/harf-urdu-ocr/tests/test_preprocessing.py -v
+from PIL import Image
+from harf.data.preprocessing import is_ctc_feasible, preprocess_line_image
+
+tensor = preprocess_line_image(Image.open("/content/drive/MyDrive/harf/data/raw/upti/UPTI/data/test/0.png"))
+print("shape:", tuple(tensor.shape), "range:", (float(tensor.min()), float(tensor.max())), "feasible:", is_ctc_feasible(tensor.shape[-1], [5, 6, 7]))
+```
+
 ---
 
 ## 3. Next in Phase 1
 
-- Concept 4: `line-image-preprocessing` (`FR-04`, `TC-07`)
+- Concept 5: `line-dataset-and-bucketing` (`FR-05`, `FR-06`, `NFR-11`, `TC-13`, `TC-14`)
 - Concept 5: `line-dataset-and-bucketing` (`FR-05`, `FR-06`, `TC-13`, `TC-14`)
 - Concept 6: `error-rate-metrics` (`FR-14`, `TC-08`)
 - Concept 7: `cnn-line-encoder` (`FR-08`, `TC-10`)
