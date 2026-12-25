@@ -10,7 +10,7 @@ Deliver the thinnest end-to-end printed Urdu OCR pipeline (`synthetic line in ->
 
 ## Status
 
-In progress (Setup and Concepts 1–7 complete; Concepts 8 and 9 next).
+In progress (Setup and Concepts 1–8 complete; Concept 9 next).
 
 ---
 
@@ -227,9 +227,32 @@ logits = model(torch.randn(2, 1, 64, 512))
 print("logits:", tuple(logits.shape))
 ```
 
+### Concept 8: `ctc-loss` (`FR-08`, `TC-09`)
+
+- **Files:**
+  - `src/harf/training/losses.py` (`validate_ctc_inputs`, `compute_ctc_loss`, `CtcLossWrapper`).
+  - `src/harf/models/decoding.py` (`collapse_ctc_tokens`, `greedy_ctc_token_sequences`, `greedy_ctc_decode`).
+  - `tests/test_ctc.py` (`10` tests covering `TC-09` finite/falling loss, collapse rules, padded-frame masking, 2D target parity, length guards, and CE vs MSE gradients).
+- **Decisions (`D-64` to `D-66`):** Pre-validate `input_lengths >= target_lengths` while using `nn.CTCLoss(blank=BLANK_ID, reduction="mean", zero_infinity=True)` in `float32`; mask padded right-margin frames during greedy decoding with `stop_at_eos=False`; keep `losses.py` focused on CTC.
+- **Colab live check (Tesla T4, commit `29ac198`):**
+  - `pytest tests/test_ctc.py -v` → `10 passed in 9.90s`.
+  - Real `UPTI` mini-batch (`8` lines from local SSD `/content/raw_local`, `80` Adam steps, `lr=3e-3`): loss dropped `12.5260` (step `0`) → `1.7535` (step `39`) → `0.0611` (step `79`). Immediate `model.eval()` showed `CER = 1.4892` due to lagging early-step `BatchNorm2d` running stats (full overfit test `TC-11` belongs to Concept 9).
+
+```python
+# How to reproduce Concept 8 check on Colab:
+# !pytest /content/harf-urdu-ocr/tests/test_ctc.py -v
+import torch
+from harf.models.cnn_ctc import CnnCtcModel
+from harf.training.losses import compute_ctc_loss
+
+model = CnnCtcModel(vocab_size=88)
+logits = model(torch.randn(2, 1, 64, 256))
+loss = compute_ctc_loss(logits, torch.tensor([5, 6, 7, 8, 9]), torch.tensor([64, 64]), torch.tensor([3, 2]))
+print("ctc_loss:", round(float(loss.detach()), 4))
+```
+
 ---
 
 ## 3. Next in Phase 1
 
-- Concept 8: `ctc-loss` (`FR-08`, `TC-09`)
 - Concept 9: `training-loop` (`FR-09`, `TC-11`, `TC-12`, `TC-17`)
