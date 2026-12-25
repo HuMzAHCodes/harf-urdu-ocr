@@ -10,7 +10,7 @@ Deliver the thinnest end-to-end printed Urdu OCR pipeline (`synthetic line in ->
 
 ## Status
 
-In progress (Setup and Concepts 1–4 complete; Concepts 5 to 9 next).
+In progress (Setup and Concepts 1–5 complete; Concepts 6 to 9 next).
 
 ---
 
@@ -148,11 +148,47 @@ tensor = preprocess_line_image(Image.open("/content/drive/MyDrive/harf/data/raw/
 print("shape:", tuple(tensor.shape), "range:", (float(tensor.min()), float(tensor.max())), "feasible:", is_ctc_feasible(tensor.shape[-1], [5, 6, 7]))
 ```
 
+### Concept 5: `line-dataset-and-bucketing` (`FR-05`, `FR-06`, `NFR-11`, `TC-13`, `TC-14`, `TC-23`)
+
+- **Files:**
+  - `src/harf/data/manifest.py` (`ManifestEntry`, JSONL read/write, `compute_manifest_sha256`, `assert_no_text_leakage`, `filter_leaked_entries`).
+  - `src/harf/data/loaders/__init__.py`, `upti.py`, `utrset.py` (`load_upti_manifests`, `load_utrset_manifests`).
+  - `src/harf/data/shards.py` (`write_synthetic_shards`, `load_shard_image`, `.tar` WebDataset-style shards).
+  - `src/harf/data/bucketing.py` (`DEFAULT_WIDTH_BUCKETS`, `assign_width_bucket`, `compute_padding_fraction`, `BucketBatchSampler`).
+  - `src/harf/data/datasets.py` (`LineDataset`, `LineBatch`, `collate_line_batch`).
+  - `tests/test_manifest.py` (`7` tests) and `tests/test_bucketing.py` (`5` tests).
+
+#### Colab live check (canonical manifests, zero leakage, and width bucketing)
+
+| Manifest | Lines | Short SHA-256 | Notes |
+| --- | --- | --- | --- |
+| `upti_train.jsonl` | 8,026 | `f3845b4c60c6` | `25` test-overlapping rows dropped |
+| `upti_test.jsonl` | 2,010 | `d2732f0abfd5` | Fixed phase-run set |
+| `utrset_real_train.jsonl` | 8,981 | `c812d2504abd` | `12` empty raw labels + `72` leaked rows dropped |
+| `utrset_real_test.jsonl` | 2,096 | `d964a110de4f` | Fixed phase-run set |
+
+- **Leakage check:** `0` shared `text_hash` values across combined train vs `UPTI test` + `UTRSet-Real test`.
+- **Full-dataset bucketing (`21,113` lines):** Padding fraction = **`0.1030` (`10.30%`)** (down from `>60%` without bucketing); real eval batch `(1, 1, 64, 256)`.
+- **Drive speed lesson:** Storing `UPTI.zip` and `UTRSet-Real.zip` on Drive and extracting onto `/content/raw_local/` builds all 4 manifests in seconds instead of stalling on 21k+ Drive FUSE metadata calls.
+
+```python
+# How to reproduce Concept 5 manifest check on Colab:
+from pathlib import Path
+from harf.data.bucketing import compute_padding_fraction
+from harf.data.manifest import assert_no_text_leakage, read_manifest
+
+manifests_dir = Path("/content/drive/MyDrive/harf/data/manifests")
+train = [*read_manifest(manifests_dir / "upti_train.jsonl"), *read_manifest(manifests_dir / "utrset_real_train.jsonl")]
+test = [*read_manifest(manifests_dir / "upti_test.jsonl"), *read_manifest(manifests_dir / "utrset_real_test.jsonl")]
+assert_no_text_leakage(train, test)
+print("padding:", round(compute_padding_fraction([e.scaled_width for e in [*train, *test] if e.scaled_width]), 4))
+```
+
 ---
 
 ## 3. Next in Phase 1
 
-- Concept 5: `line-dataset-and-bucketing` (`FR-05`, `FR-06`, `NFR-11`, `TC-13`, `TC-14`)
+- Concept 6: `error-rate-metrics` (`FR-14`, `TC-08`)
 - Concept 5: `line-dataset-and-bucketing` (`FR-05`, `FR-06`, `TC-13`, `TC-14`)
 - Concept 6: `error-rate-metrics` (`FR-14`, `TC-08`)
 - Concept 7: `cnn-line-encoder` (`FR-08`, `TC-10`)
