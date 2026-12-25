@@ -10,7 +10,7 @@ Deliver the thinnest end-to-end printed Urdu OCR pipeline (`synthetic line in ->
 
 ## Status
 
-In progress (Setup and Concepts 1–6 complete; Concepts 7 to 9 next).
+In progress (Setup and Concepts 1–7 complete; Concepts 8 and 9 next).
 
 ---
 
@@ -204,10 +204,32 @@ report = compute_error_rates(
 print(report)
 ```
 
+### Concept 7: `cnn-line-encoder` (`FR-08`, `TC-10`)
+
+- **Files:**
+  - `src/harf/models/cnn_encoder.py` (`CnnLineEncoder`, `count_parameters`, `estimate_linear_baseline_parameters`, `compute_output_width`).
+  - `src/harf/models/cnn_ctc.py` (`CnnCtcModel`, `compute_output_lengths`).
+  - `tests/test_model_shapes.py` (`14` tests covering `TC-10` shapes across bucket widths, `Vocabulary.size` alignment, CNN vs MLP parameter budget, explicit He init + bias-free conv before BatchNorm, finite gradients).
+- **Decisions (`D-61` to `D-63`):** Four `Conv2d(3x3, bias=False) -> BatchNorm2d -> ReLU` stages (`32 -> 64 -> 128 -> 256`) with asymmetric pooling `(2,2), (2,2), (2,1), (2,1)`, mean height collapse `mean(dim=2)` + `Linear(256, vocab_size)`, and explicit `kaiming_normal_(mode="fan_out", nonlinearity="relu")`.
+- **Colab live check (Tesla T4, commit `fd5d5fc`):**
+  - `pytest tests/test_model_shapes.py -v` → `14 passed in 4.03s`.
+  - Real `UPTI` batch (`8` lines, `upti_train` vocab size `88`): `(8, 1, 64, 768)` → encoder `(8, 256, 4, 192)` → logits `(8, 192, 88)`, `410,936` total params (`1.5662%` of `26,237,272` MLP baseline), finite non-zero gradients across stage 1 and head.
+  - Note: manifests store `image_path` relative to `/content/drive/MyDrive/harf/data/raw` (`upti/UPTI/...`).
+
+```python
+# How to reproduce Concept 7 check on Colab:
+# !pytest /content/harf-urdu-ocr/tests/test_model_shapes.py -v
+import torch
+from harf.models.cnn_ctc import CnnCtcModel
+
+model = CnnCtcModel(vocab_size=88)
+logits = model(torch.randn(2, 1, 64, 512))
+print("logits:", tuple(logits.shape))
+```
+
 ---
 
 ## 3. Next in Phase 1
 
-- Concept 7: `cnn-line-encoder` (`FR-08`, `TC-10`)
 - Concept 8: `ctc-loss` (`FR-08`, `TC-09`)
 - Concept 9: `training-loop` (`FR-09`, `TC-11`, `TC-12`, `TC-17`)
