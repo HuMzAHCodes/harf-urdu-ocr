@@ -10,7 +10,7 @@ Deliver the thinnest end-to-end printed Urdu OCR pipeline (`synthetic line in ->
 
 ## Status
 
-In progress (Setup and Concepts 1–5 complete; Concepts 6 to 9 next).
+In progress (Setup and Concepts 1–6 complete; Concepts 7 to 9 next).
 
 ---
 
@@ -184,13 +184,30 @@ assert_no_text_leakage(train, test)
 print("padding:", round(compute_padding_fraction([e.scaled_width for e in [*train, *test] if e.scaled_width]), 4))
 ```
 
+### Concept 6: `error-rate-metrics` (`FR-14`, `TC-08`)
+
+- **Files:**
+  - `src/harf/evaluation/metrics.py` (`ErrorRateReport`, `levenshtein_distance`, `compute_line_cer`, `compute_error_rates`).
+  - `tests/test_metrics.py` (`10` unit tests covering `TC-08` known cases, corpus micro-averaging, Unicode variant equivalence, aerab-stripped CER preserving hamza/maddah, and empty-reference guards).
+- **Decisions (`D-57` to `D-60`):** Report corpus micro-averaged `cer`, `cer_no_aerab`, `wer`, and `line_accuracy`; apply `normalise_urdu` (or explicit NFC/whitespace cleanup when disabled) before Levenshtein edit distance; strip only optional harakat/aerab (`U+064B..U+0652`, `U+0657`, `U+0670`) for `cer_no_aerab` while preserving hamza above (`U+0654`) and maddah (`U+0653`); reject empty reference strings explicitly.
+- **Verification:** `pytest tests/test_metrics.py -v` -> `10 passed`.
+
+```python
+# How to reproduce Concept 6 check:
+# !pytest /content/harf-urdu-ocr/tests/test_metrics.py -v
+from harf.evaluation.metrics import compute_error_rates
+
+report = compute_error_rates(
+    references=["پشاور میں بارش", "کتاب ہے"],
+    hypotheses=["پشاور مں بارش", "کتاب ہے"],
+)
+print(report)
+```
+
 ---
 
 ## 3. Next in Phase 1
 
-- Concept 6: `error-rate-metrics` (`FR-14`, `TC-08`)
-- Concept 5: `line-dataset-and-bucketing` (`FR-05`, `FR-06`, `TC-13`, `TC-14`)
-- Concept 6: `error-rate-metrics` (`FR-14`, `TC-08`)
 - Concept 7: `cnn-line-encoder` (`FR-08`, `TC-10`)
 - Concept 8: `ctc-loss` (`FR-08`, `TC-09`)
 - Concept 9: `training-loop` (`FR-09`, `TC-11`, `TC-12`, `TC-17`)
