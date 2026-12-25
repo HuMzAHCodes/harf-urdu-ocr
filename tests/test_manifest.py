@@ -20,6 +20,7 @@ from harf.data.manifest import (
     assert_no_text_leakage,
     build_manifest_entry,
     compute_manifest_sha256,
+    filter_leaked_entries,
     read_manifest,
     write_manifest,
 )
@@ -141,6 +142,39 @@ def test_assert_no_text_leakage_catches_shared_hash():
     )
     with pytest.raises(ValueError, match="Text leakage detected"):
         assert_no_text_leakage([train_entry], [disjoint_test, leaked_test])
+
+
+def test_filter_leaked_entries_drops_train_overlaps_and_keeps_eval():
+    """D-56 / TC-23: filter_leaked_entries removes overlapping train rows cleanly."""
+    clean_train = build_manifest_entry(
+        line_id="tr_clean",
+        image_path="tr_0.png",
+        raw_text="\u0627\u064f\u0631\u062f\u064f\u0648 \u0627\u062f\u0628",
+        source="upti",
+        split="train",
+    )
+    leaked_train = build_manifest_entry(
+        line_id="tr_leaked",
+        image_path="tr_1.png",
+        raw_text="\u0643\u062a\u0627\u0628 \u0640 \u06c1\u06d2",
+        source="upti",
+        split="train",
+    )
+    eval_entry = build_manifest_entry(
+        line_id="te_keep",
+        image_path="te_0.png",
+        raw_text="\u06a9\u062a\u0627\u0628 \u06c1\u06d2",
+        source="upti",
+        split="test",
+    )
+
+    filtered_train, dropped_count = filter_leaked_entries(
+        [clean_train, leaked_train],
+        [eval_entry],
+    )
+    assert dropped_count == 1
+    assert filtered_train == [clean_train]
+    assert_no_text_leakage(filtered_train, [eval_entry])
 
 
 def test_load_upti_manifests_resolves_nested_tree_and_caches_widths(tmp_path: Path):
