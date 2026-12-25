@@ -1,7 +1,7 @@
 """Canonical JSONL dataset manifest schema, versioning, and leakage checks.
 
 Concept: line-dataset-and-bucketing. Requirements: FR-05, NFR-11.
-Tests: TC-14, TC-23. Decisions: D-51.
+Tests: TC-14, TC-23. Decisions: D-51, D-56.
 """
 
 from __future__ import annotations
@@ -210,3 +210,32 @@ def assert_no_text_leakage(
             f"Text leakage detected: {len(shared_hashes)} shared text_hash value(s) "
             "between training and evaluation manifests"
         )
+
+
+def filter_leaked_entries(
+    train_entries: Iterable[ManifestEntry],
+    eval_entries: Iterable[ManifestEntry],
+) -> tuple[list[ManifestEntry], int]:
+    """Remove training entries whose ``text_hash`` appears in ``eval_entries`` (D-56).
+
+    Keeps evaluation splits untouched for benchmark comparability while guaranteeing
+    zero train-to-test text leakage (NFR-11, TC-23).
+
+    Args:
+        train_entries: Candidate training manifest entries.
+        eval_entries: Evaluation/test manifest entries whose hashes must be excluded.
+
+    Returns:
+        Tuple ``(filtered_train_entries, dropped_count)``.
+    """
+    eval_hashes = {entry.text_hash for entry in eval_entries}
+    filtered_entries: list[ManifestEntry] = []
+    dropped_count = 0
+
+    for entry in train_entries:
+        if entry.text_hash in eval_hashes:
+            dropped_count += 1
+            continue
+        filtered_entries.append(entry)
+
+    return filtered_entries, dropped_count
