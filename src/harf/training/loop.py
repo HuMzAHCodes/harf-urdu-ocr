@@ -443,6 +443,9 @@ def fit(
     history: list[EpochMetrics] = []
     for epoch in range(start_epoch, num_epochs):
         epoch_start_time = time.perf_counter()
+        batch_sampler = getattr(train_loader, "batch_sampler", None)
+        if hasattr(batch_sampler, "set_epoch"):
+            batch_sampler.set_epoch(epoch)
         train_loss, global_step = train_one_epoch(
             model=model,
             data_loader=train_loader,
