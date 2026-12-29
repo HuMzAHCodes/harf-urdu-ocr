@@ -10,7 +10,7 @@ Deliver the thinnest end-to-end printed Urdu OCR pipeline (`synthetic line in ->
 
 ## Status
 
-In progress (Setup and Concepts 1–8 complete; Concept 9 next).
+Complete (Setup and all 9 Phase 1 concepts built, Colab `CNN+CTC` + Tesseract baselines evaluated, Phase 1 closed).
 
 ---
 
@@ -251,8 +251,41 @@ loss = compute_ctc_loss(logits, torch.tensor([5, 6, 7, 8, 9]), torch.tensor([64,
 print("ctc_loss:", round(float(loss.detach()), 4))
 ```
 
+### Concept 9: `training-loop` (`FR-09`, `TC-11`, `TC-12`, `TC-15`, `TC-17`)
+
+- **Files:**
+  - `src/harf/training/seed.py` (`seed_everything`, `capture_rng_state`, `restore_rng_state`).
+  - `src/harf/training/checkpoints.py` (`save_checkpoint`, `save_run_checkpoints`, `load_checkpoint`).
+  - `src/harf/training/loop.py` (`MetricLogger`, `train_one_step`, `train_one_epoch`, `evaluate_model`, `overfit_one_batch`, `fit`).
+  - `src/harf/config.py` + `configs/p1_cnn_ctc.yaml` (typed Pydantic YAML config + `${VAR:-default}` expansion).
+  - `src/harf/train.py` & `src/harf/evaluate.py` (`python -m harf.train`, `python -m harf.evaluate`).
+  - `src/harf/tools/tesseract_baseline.py` (`TC-15` Tesseract baseline CLI).
+  - `tests/test_overfit_one_batch.py` (`3` tests, `TC-11` -> `eval_cer == 0.0` in `70` steps) & `tests/test_checkpoint_resume.py` (`3` tests, `TC-12` -> bit-exact `1e-7` stop/resume parity).
+- **Decisions (`D-67` to `D-70`, settling `OI-02`):** JSONL history + Drive TensorBoard logs; atomic `.tmp` + `os.replace` full-state checkpoints (`last.pt`, `best.pt`) with RNG states; CUDA `float16` `autocast` + `GradScaler` with CPU `float32` fallback; YAML-driven `Adam` (`lr=1e-3`, grad norm clip `5.0`).
+
+### Phase 1 Colab Run (`P1-tesseract-01` vs `P1-cnnctc-01`, Tesla T4)
+
+- **Environment:** Python `3.13.18`, PyTorch `2.14.1+cu130`, CUDA `13.0`, Pillow `13.0.0`, Tesla T4 (`14.6 GB`).
+- **Colab full test suite:** **`103 passed in 14.70s`** (all `raqm` shaping tests passing).
+- **15-epoch training curve (`configs/p1_cnn_ctc.yaml`):**
+  - `epoch=00`: `train_loss=1.9644 | val_loss=0.3404 | cer=0.0965 | wer=0.4696 | time=162.0s`
+  - `epoch=14` (`best.pt`): `train_loss=0.2813 | val_loss=0.0751 | cer=0.0230 | no_aerab_cer=0.0224 | wer=0.1267 | time=54.9s`
+
+| Model | `upti_test` CER (`2,010`) | `upti_test` line acc | `utrset_real_test` CER (`2,096`) | `utrset_real_test` line acc |
+| --- | --- | --- | --- | --- |
+| Tesseract `5.3.4` (`urd`, `--psm 7`) | 30.33% (`30.26%` no-aerab) | 0.00% | 54.75% (`54.59%` no-aerab) | 0.62% |
+| Harf Phase 1 `CNN+CTC` (`best.pt`) | **2.30%** (`2.24%` no-aerab) | **46.77%** | **17.94%** (`17.74%` no-aerab) | **4.53%** |
+
+- **Gap diagnosed for Phase 2:** On clean `UPTI` lines, all `5` displayed samples matched character-for-character (`2.30%` CER), whereas on degraded scanned book lines (`UTRSet-Real`) `17.94%` CER (e.g. `صحیح -> صحح`, `۸ -> م`) motivates Phase 2's deeper ResNet + BiLSTM sequence head and data augmentation.
+
+```python
+# How to reproduce Phase 1 training and evaluation on Colab:
+# !PYTHONPATH=/content/harf-urdu-ocr/src python -m harf.train --config /content/harf-urdu-ocr/configs/p1_cnn_ctc.yaml
+# !PYTHONPATH=/content/harf-urdu-ocr/src python -m harf.evaluate --config /content/harf-urdu-ocr/configs/p1_cnn_ctc.yaml
+```
+
 ---
 
-## 3. Next in Phase 1
+## 3. Next Phase
 
-- Concept 9: `training-loop` (`FR-09`, `TC-11`, `TC-12`, `TC-17`)
+Phase 1 is closed (`tag phase-01`). Next: **Phase 2 — Residual CNN and recurrent head (CRNN)**, starting with Concept 10 (`residual-connections`).
