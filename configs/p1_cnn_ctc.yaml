@@ -1,0 +1,44 @@
+# CONCEPT: training-loop
+# Phase 1 baseline configuration: 4-stage CNN encoder + CTC head (D-61 to D-70).
+
+run_name: p1_cnn_ctc
+seed: 42
+deterministic: false
+
+data:
+  data_root: "${HARF_DATA_ROOT:-/content/raw_local}"
+  train_manifests:
+    - "${HARF_OUTPUT_ROOT:-/content/drive/MyDrive/harf}/data/manifests/upti_train.jsonl"
+    - "${HARF_OUTPUT_ROOT:-/content/drive/MyDrive/harf}/data/manifests/utrset_real_train.jsonl"
+  eval_manifests:
+    upti_test: "${HARF_OUTPUT_ROOT:-/content/drive/MyDrive/harf}/data/manifests/upti_test.jsonl"
+    utrset_real_test: "${HARF_OUTPUT_ROOT:-/content/drive/MyDrive/harf}/data/manifests/utrset_real_test.jsonl"
+  primary_eval_split: upti_test
+  vocab_path: "${HARF_OUTPUT_ROOT:-/content/drive/MyDrive/harf}/data/vocab_p1.json"
+  vocab_min_frequency: 20
+  target_height: 64
+  max_width: 1600
+  batch_size: 32
+  num_workers: 2
+  bucket_boundaries: [128, 256, 384, 512, 640, 768, 896, 1024, 1280, 1600]
+
+model:
+  stage_channels: [32, 64, 128, 256]
+  pool_kernels:
+    - [2, 2]
+    - [2, 2]
+    - [2, 1]
+    - [2, 1]
+
+training:
+  num_epochs: 15
+  learning_rate: 0.001
+  weight_decay: 0.0
+  max_grad_norm: 5.0
+  use_amp: true
+  device: auto
+
+output:
+  checkpoint_dir: "${HARF_OUTPUT_ROOT:-/content/drive/MyDrive/harf}/checkpoints/p1_cnn_ctc"
+  metrics_dir: "${HARF_OUTPUT_ROOT:-/content/drive/MyDrive/harf}/eval/p1_cnn_ctc"
+  tensorboard_dir: "${HARF_OUTPUT_ROOT:-/content/drive/MyDrive/harf}/eval/runs/p1_cnn_ctc"
